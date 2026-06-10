@@ -2,35 +2,17 @@
 
 import React, { useState } from 'react'
 import {
-    Plus,
-    Search,
-    BookOpen,
-    UploadCloud,
-    Globe,
-    FileText,
-    Table,
-    Database,
-    SearchIcon,
-    X,
-    PlusCircle,
-    FileCode,
-    FileSpreadsheet,
-    FileWarning,
-    Loader2,
-    MoreVertical,
-    Trash2,
-    Trash
+    BookOpen, UploadCloud, Globe, FileText, Database,
+    FileSpreadsheet, Trash, Link2, RefreshCw
 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
 import { toast } from 'sonner'
 import { Agent } from '@/types'
+import { cn } from '@/lib/utils'
 
 export function KnowledgePanel({ agent }: { agent: Agent }) {
     const [files, setFiles] = useState([
-        { id: '1', name: 'product_catalog_v2.csv', size: '1.2MB', date: '2h ago', status: 'ready' },
-        { id: '2', name: 'company_handbook.pdf', size: '450KB', date: '5h ago', status: 'ready' },
+        { id: '1', name: 'product_catalog_v2.csv', size: '1.2MB', chunks: 48, date: '2h ago', status: 'ready' as const },
+        { id: '2', name: 'company_handbook.pdf', size: '450KB', chunks: 24, date: '5h ago', status: 'ready' as const },
     ])
 
     const handleDelete = (id: string) => {
@@ -39,103 +21,124 @@ export function KnowledgePanel({ agent }: { agent: Agent }) {
     }
 
     const handleUpload = () => {
-        toast.info('Uploading file...')
-        setTimeout(() => {
-            toast.error('Phase 2 RAG pipeline requires database setup. Stub added.')
-        }, 1000)
+        toast.info('File upload coming in Phase 2 — RAG pipeline integration required.')
     }
 
     const sources = [
-        { name: 'Google Drive', icon: Database, bg: 'bg-[#ea4335]/10', color: 'text-[#ea4335]' },
-        { name: 'Notion', icon: FileText, bg: 'bg-white/10', color: 'text-white' },
-        { name: 'Import Website', icon: Globe, bg: 'bg-[#4285f4]/10', color: 'text-[#4285f4]' },
-        { name: 'Blank Table', icon: Table, bg: 'bg-emerald-500/10', color: 'text-emerald-400', comingSoon: false },
-        { name: 'Markdown/Text', icon: FileCode, bg: 'bg-violet-500/10', color: 'text-violet-400', comingSoon: false },
+        { name: 'Website URL', icon: Link2, desc: 'Fetch and index any URL', available: true },
+        { name: 'Google Drive', icon: Database, desc: 'Connect your Drive', available: false },
+        { name: 'Notion', icon: FileText, desc: 'Sync Notion pages', available: false },
     ]
 
     return (
-        <div className="space-y-12">
-            <section>
-                <div className="mb-8">
-                    <h3 className="text-xl font-bold mb-2">Knowledge base</h3>
-                    <p className="text-gray-400 text-sm">Import data to teach your agent about specific topics. We'll use this to answer complex queries.</p>
+        <div className="space-y-10">
+            {/* Header */}
+            <div className="flex items-center gap-4">
+                <div className="w-12 h-12 rounded-xl bg-accent-emerald/10 border border-accent-emerald/15 flex items-center justify-center">
+                    <BookOpen size={22} className="text-accent-emerald" />
                 </div>
-
-                {/* Upload Zone */}
-                <div
-                    className="border-2 border-dashed border-[#2a2a4a] rounded-2xl p-12 flex flex-col items-center justify-center text-center cursor-pointer hover:bg-white/5 transition-all group"
-                    onClick={handleUpload}
-                >
-                    <div className="w-20 h-20 rounded-2xl bg-indigo-500/10 flex items-center justify-center text-indigo-400 mb-6 group-hover:scale-110 transition-transform">
-                        <UploadCloud size={40} />
-                    </div>
-                    <h4 className="text-lg font-bold mb-2">Drag & drop or choose files to upload</h4>
-                    <p className="text-gray-500 text-xs mb-4">Supported formats: .csv, .json, .pdf, .xlsx, .txt, .md, .docx</p>
-                    <Badge className="bg-white/5 border border-white/10 text-gray-500 text-[10px] uppercase font-bold px-3 py-1">Max 5 files per upload</Badge>
+                <div>
+                    <h3 className="text-lg font-display font-bold text-text-primary">Knowledge Base</h3>
+                    <p className="text-sm text-text-muted">Import data to teach your agent domain-specific knowledge.</p>
                 </div>
-            </section>
+            </div>
 
+            {/* Upload zone */}
+            <div
+                onClick={handleUpload}
+                className="surface-card p-10 flex flex-col items-center text-center cursor-pointer hover:bg-bg-elevated transition-all group border-dashed border-2 border-border-primary hover:border-accent-indigo/30"
+            >
+                <div className="w-14 h-14 rounded-2xl bg-accent-indigo/10 flex items-center justify-center text-accent-indigo mb-4 group-hover:scale-110 transition-transform">
+                    <UploadCloud size={28} />
+                </div>
+                <h4 className="text-sm font-semibold text-text-primary mb-1">Drop files here or click to upload</h4>
+                <p className="text-[11px] text-text-muted mb-3">PDF, CSV, JSON, TXT, MD, XLSX — max 5 files per upload</p>
+                <span className="text-[9px] px-2.5 py-1 rounded-full bg-white/5 text-text-disabled font-medium uppercase tracking-wider">
+                    Semantic indexing powered by pgvector
+                </span>
+            </div>
+
+            {/* External sources */}
             <section>
-                <h4 className="text-sm font-bold uppercase tracking-widest text-gray-500 mb-6">Or connect external sources</h4>
-                <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-                    {sources.map((s) => (
+                <h4 className="label-xs text-text-disabled mb-4">Connect External Sources</h4>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {sources.map(s => (
                         <button
                             key={s.name}
-                            className={`p-4 bg-[#1a1a2e] border border-[#2a2a4a] rounded-xl flex flex-col items-start gap-3 hover:bg-[#1f1f3a] hover:border-indigo-500/30 transition-all group relative overflow-hidden`}
-                            onClick={() => s.comingSoon !== false ? toast.info(`${s.name} integration coming soon in Phase 2`) : toast.info('Opening editor...')}
+                            onClick={() => s.available ? toast.info('Opening connector...') : toast.info(`${s.name} integration coming soon`)}
+                            className={cn(
+                                "surface-card-hover p-4 text-left group",
+                                !s.available && 'opacity-40 cursor-not-allowed'
+                            )}
                         >
-                            <div className={`p-2 rounded-lg ${s.bg} ${s.color}`}>
-                                <s.icon size={20} />
+                            <div className="flex items-center gap-3">
+                                <div className="w-9 h-9 rounded-lg bg-accent-indigo/10 flex items-center justify-center text-accent-indigo">
+                                    <s.icon size={16} />
+                                </div>
+                                <div>
+                                    <h5 className="text-sm font-semibold text-text-primary">{s.name}</h5>
+                                    <p className="text-[10px] text-text-muted">{s.desc}</p>
+                                </div>
                             </div>
-                            <span className="text-sm font-bold text-gray-200">{s.name}</span>
-                            {s.comingSoon !== false && (
-                                <span className="absolute top-2 right-2 text-[8px] bg-white/5 text-indigo-400/60 uppercase font-bold py-0.5 px-1.5 rounded tracking-widest border border-indigo-500/20">Coming soon</span>
+                            {!s.available && (
+                                <span className="block mt-2 text-[8px] text-text-disabled uppercase font-semibold tracking-wider">Coming soon</span>
                             )}
                         </button>
                     ))}
                 </div>
             </section>
 
+            {/* Uploaded files */}
             <section>
-                <h4 className="text-sm font-bold border-b border-[#2a2a4a] pb-4 mb-6">Uploaded sources</h4>
+                <h4 className="label-xs text-text-disabled mb-4">Indexed Sources ({files.length})</h4>
                 {files.length > 0 ? (
-                    <div className="grid grid-cols-1 gap-3">
-                        {files.map((file) => (
-                            <div key={file.id} className="group p-4 bg-[#1a1a2e] border border-[#2a2a4a] rounded-xl flex items-center justify-between hover:bg-[#1f1f3a] transition-all">
-                                <div className="flex items-center gap-4">
-                                    <div className="w-10 h-10 rounded-lg bg-indigo-600/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
-                                        {file.name.endsWith('.csv') ? <FileSpreadsheet size={20} /> : <BookOpen size={20} />}
+                    <div className="space-y-2">
+                        {files.map(file => (
+                            <div key={file.id} className="surface-card p-4 flex items-center justify-between group hover:bg-bg-elevated transition-all">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-9 h-9 rounded-lg bg-accent-indigo/10 border border-accent-indigo/15 flex items-center justify-center text-accent-indigo">
+                                        {file.name.endsWith('.csv') ? <FileSpreadsheet size={16} /> : <BookOpen size={16} />}
                                     </div>
                                     <div>
                                         <div className="flex items-center gap-2">
-                                            <h5 className="font-bold text-gray-200">{file.name}</h5>
-                                            <Badge className="bg-emerald-500/10 text-emerald-400 border-0 text-[10px] uppercase font-bold h-4">
-                                                Ready
-                                            </Badge>
+                                            <h5 className="text-sm font-semibold text-text-primary">{file.name}</h5>
+                                            <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-accent-emerald/10 text-accent-emerald font-semibold uppercase">Ready</span>
                                         </div>
-                                        <p className="text-xs text-gray-500">{file.size} • {file.date}</p>
+                                        <p className="text-[10px] text-text-muted">{file.size} • {file.chunks} chunks • {file.date}</p>
                                     </div>
                                 </div>
-                                <div className="flex items-center gap-2">
-                                    <Button
-                                        variant="ghost"
-                                        size="icon"
-                                        className="w-8 h-8 text-gray-500 hover:text-red-400 hover:bg-white/5"
-                                        onClick={() => handleDelete(file.id)}
-                                    >
-                                        <Trash size={16} />
-                                    </Button>
-                                </div>
+                                <button
+                                    onClick={() => handleDelete(file.id)}
+                                    className="p-2 rounded-md text-text-disabled hover:text-accent-red hover:bg-accent-red/10 transition-all opacity-0 group-hover:opacity-100"
+                                >
+                                    <Trash size={14} />
+                                </button>
                             </div>
                         ))}
                     </div>
                 ) : (
-                    <div className="p-12 border-2 border-dashed border-[#2a2a4a] rounded-2xl flex flex-col items-center justify-center text-center">
-                        <Database size={40} className="text-gray-700 mb-4" />
-                        <h5 className="text-gray-400 font-bold mb-1">No sources uploaded</h5>
-                        <p className="text-gray-600 text-xs text-center max-w-[200px]">Teach your agent context to make it smarter.</p>
+                    <div className="surface-card p-12 flex flex-col items-center text-center">
+                        <Database size={28} className="text-text-disabled mb-3" />
+                        <h5 className="text-sm font-semibold text-text-primary mb-1">No sources indexed</h5>
+                        <p className="text-xs text-text-muted">Upload files to build your agent&apos;s knowledge.</p>
                     </div>
                 )}
+            </section>
+
+            {/* Semantic search preview */}
+            <section className="surface-card p-6 space-y-3">
+                <h4 className="text-sm font-semibold text-text-primary">Semantic Search Preview</h4>
+                <p className="text-xs text-text-muted">Test queries against your indexed knowledge base.</p>
+                <div className="flex gap-2">
+                    <input
+                        type="text"
+                        placeholder="Try a search query..."
+                        className="flex-1 h-10 px-3.5 rounded-lg bg-bg-elevated border border-border-primary text-sm text-text-primary placeholder:text-text-disabled focus:outline-none focus:border-accent-indigo/40 transition-colors"
+                    />
+                    <button className="px-4 h-10 rounded-lg bg-accent-indigo/10 text-accent-indigo text-sm font-medium hover:bg-accent-indigo/20 transition-all">
+                        Search
+                    </button>
+                </div>
             </section>
         </div>
     )

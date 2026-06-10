@@ -3,9 +3,11 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useParams, useRouter, useSearchParams } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
-import { FileText, Wrench, BookOpen, Zap, Brain, Settings2, Share, Rocket, ChevronLeft, Play, MonitorPlay, Hammer, Loader2, ChevronRight, Clock } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
+import {
+    FileText, Wrench, BookOpen, Zap, Brain, Settings2,
+    ChevronLeft, Play, Loader2, ChevronRight, Clock,
+    Check, Rocket, Pencil
+} from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { PromptPanel } from '@/components/agent-builder/PromptPanel'
 import { ToolsPanel } from '@/components/agent-builder/ToolsPanel'
@@ -17,6 +19,7 @@ import { useAgent, useUpdateAgent, usePublishAgent } from '@/hooks/useAgents'
 import { toast } from 'sonner'
 import debounce from 'lodash/debounce'
 import { cn } from '@/lib/utils'
+import { useAppStore } from '@/lib/store'
 
 type Tab = 'prompt' | 'tools' | 'knowledge' | 'triggers' | 'memory' | 'advanced'
 type Mode = 'build' | 'run'
@@ -29,10 +32,18 @@ export default function AgentBuilderPage() {
     const [mode, setMode] = useState<Mode>('build')
     const [rightPanelOpen, setRightPanelOpen] = useState(true)
     const [name, setName] = useState('')
+    const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle')
+    const { setSidebarOpen } = useAppStore()
 
     const { data: agent, isLoading } = useAgent(id as string)
     const updateAgent = useUpdateAgent(id as string)
     const publishAgent = usePublishAgent(id as string)
+
+    // Collapse sidebar in builder for max space
+    useEffect(() => {
+        setSidebarOpen(false)
+        return () => setSidebarOpen(true)
+    }, [setSidebarOpen])
 
     useEffect(() => {
         if (agent) setName(agent.name)
@@ -41,18 +52,21 @@ export default function AgentBuilderPage() {
     const debouncedUpdateName = useCallback(
         debounce(async (newName: string) => {
             try {
+                setSaveState('saving')
                 await updateAgent.mutateAsync({ name: newName })
-            } catch (e) {
+                setSaveState('saved')
+                setTimeout(() => setSaveState('idle'), 2000)
+            } catch {
                 toast.error('Failed to update name')
+                setSaveState('idle')
             }
         }, 1000),
         [id]
     )
 
     const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        const val = e.target.value
-        setName(val)
-        debouncedUpdateName(val)
+        setName(e.target.value)
+        debouncedUpdateName(e.target.value)
     }
 
     useEffect(() => {
@@ -60,144 +74,181 @@ export default function AgentBuilderPage() {
     }, [searchParams])
 
     if (isLoading) return (
-        <div className="h-[calc(100vh-100px)] flex flex-col items-center justify-center space-y-4 bg-[#080810]">
-            <Loader2 className="w-10 h-10 text-indigo-500 animate-spin" />
-            <p className="text-gray-400 font-medium">Loading builder...</p>
+        <div className="flex-1 flex items-center justify-center bg-bg-primary">
+            <div className="flex flex-col items-center gap-3">
+                <Loader2 className="w-8 h-8 text-accent-indigo animate-spin" />
+                <p className="text-text-muted text-sm font-medium">Loading builder...</p>
+            </div>
         </div>
     )
 
     if (!agent) return (
-        <div className="h-[calc(100vh-100px)] flex flex-col items-center justify-center space-y-4 bg-[#080810]">
-            <p className="text-gray-400 font-medium">Agent not found</p>
-            <Button variant="outline" onClick={() => router.push('/agents')}>Back to agents</Button>
+        <div className="flex-1 flex flex-col items-center justify-center bg-bg-primary gap-4">
+            <p className="text-text-muted font-medium">Agent not found</p>
+            <button onClick={() => router.push('/agents')} className="text-sm text-accent-indigo hover:underline">
+                Back to agents
+            </button>
         </div>
     )
 
     const handlePublish = async () => {
         try {
             await publishAgent.mutateAsync()
-            toast.success('Agent published successfully!')
+            toast.success('Agent published!')
         } catch (error: any) {
             toast.error(error.message || 'Failed to publish agent')
         }
     }
 
     const tabs = [
-        { id: 'prompt', label: 'Prompt', icon: FileText },
-        { id: 'tools', label: 'Tools', icon: Wrench },
-        { id: 'knowledge', label: 'Knowledge', icon: BookOpen },
-        { id: 'triggers', label: 'Triggers', icon: Zap },
-        { id: 'memory', label: 'Memory', icon: Brain },
-        { id: 'advanced', label: 'Advanced', icon: Settings2 },
+        { id: 'prompt' as Tab, label: 'Prompt', icon: FileText },
+        { id: 'tools' as Tab, label: 'Tools', icon: Wrench },
+        { id: 'knowledge' as Tab, label: 'Knowledge', icon: BookOpen },
+        { id: 'triggers' as Tab, label: 'Triggers', icon: Zap },
+        { id: 'memory' as Tab, label: 'Memory', icon: Brain },
+        { id: 'advanced' as Tab, label: 'Advanced', icon: Settings2 },
     ]
 
-    const getStatusBadge = (status: string) => {
-        switch (status) {
-            case 'published': return <Badge className="bg-emerald-500/15 text-emerald-400 border border-emerald-500/20 font-bold uppercase text-[9px] px-2 py-0">Published</Badge>
-            case 'paused': return <Badge className="bg-amber-500/15 text-amber-400 border border-amber-500/20 font-bold uppercase text-[9px] px-2 py-0">Paused</Badge>
-            case 'draft': return <Badge className="bg-gray-700/50 text-gray-500 border border-gray-700 font-bold uppercase text-[9px] px-2 py-0">Draft</Badge>
-            default: return null
-        }
-    }
-
     return (
-        <div className="h-[calc(100vh-64px)] flex flex-col -m-4 md:-m-8 bg-[#080810] overflow-hidden">
+        <div className="flex-1 flex flex-col bg-bg-primary overflow-hidden">
             {/* Top bar */}
-            <header className="flex items-center justify-between px-5 py-3 border-b border-white/5 bg-[#0d0d1a] sticky top-0 z-20 shrink-0 shadow-md">
-                {/* Left: back + name */}
+            <header className="flex items-center justify-between px-4 h-12 border-b border-border-primary bg-bg-sidebar shrink-0">
+                {/* Left */}
                 <div className="flex items-center gap-3">
                     <button
                         onClick={() => router.push('/agents')}
-                        className="p-1.5 rounded-lg hover:bg-white/5 text-gray-500 hover:text-gray-300 transition-colors"
+                        className="p-1.5 rounded-md hover:bg-white/[0.05] text-text-disabled hover:text-text-secondary transition-colors"
                     >
                         <ChevronLeft size={16} />
                     </button>
-                    <div className="flex items-center gap-3">
-                        <input
-                            value={name}
-                            onChange={handleNameChange}
-                            className="bg-transparent text-sm font-semibold text-white focus:outline-none border-b border-transparent focus:border-indigo-500/50 pb-0.5 w-48 transition-all"
-                        />
-                        <div className="flex items-center h-full">
-                            {getStatusBadge(agent.status)}
-                        </div>
-                    </div>
+                    <div className="w-px h-5 bg-border-primary" />
+                    <input
+                        value={name}
+                        onChange={handleNameChange}
+                        className="bg-transparent text-sm font-semibold text-text-primary focus:outline-none border-b border-transparent focus:border-accent-indigo/50 pb-0.5 w-48 transition-all"
+                    />
+                    <span className={cn(
+                        "text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full",
+                        agent.status === 'published' && "bg-accent-emerald/10 text-accent-emerald",
+                        agent.status === 'paused' && "bg-accent-amber/10 text-accent-amber",
+                        agent.status === 'draft' && "bg-white/5 text-text-disabled",
+                    )}>
+                        {agent.status === 'published' ? '● Active' : agent.status}
+                    </span>
                 </div>
 
-                {/* Center: Build / Run tabs */}
-                <div className="flex items-center bg-white/5 rounded-lg p-0.5 border border-white/5">
+                {/* Center: Build/Run toggle */}
+                <div className="flex items-center bg-white/[0.04] rounded-lg p-0.5 border border-border-primary">
                     <button
                         className={cn(
-                            "px-4 py-1.5 rounded-md text-xs font-semibold transition-all duration-200",
-                            mode === 'build' ? 'bg-white/10 text-white shadow-sm' : 'text-gray-500 hover:text-gray-300'
+                            "px-4 py-1 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5",
+                            mode === 'build' ? 'bg-white/10 text-text-primary shadow-sm' : 'text-text-muted hover:text-text-secondary'
                         )}
                         onClick={() => setMode('build')}
                     >
+                        <Pencil size={12} />
                         Build
                     </button>
                     <button
                         className={cn(
-                            "px-4 py-1.5 rounded-md text-xs font-semibold transition-all duration-200",
-                            mode === 'run' ? 'bg-white/10 text-white shadow-sm' : 'text-gray-500 hover:text-gray-300'
+                            "px-4 py-1 rounded-md text-xs font-semibold transition-all flex items-center gap-1.5",
+                            mode === 'run' ? 'bg-white/10 text-text-primary shadow-sm' : 'text-text-muted hover:text-text-secondary'
                         )}
                         onClick={() => setMode('run')}
                     >
+                        <Play size={12} />
                         Run
                     </button>
                 </div>
 
-                {/* Right: actions */}
-                <div className="flex items-center gap-4">
-                    <div className="flex flex-col items-end mr-1">
-                        <span className="text-[9px] font-mono text-indigo-400 opacity-70 tracking-tighter uppercase whitespace-nowrap">
-                            {updateAgent.isPending ? 'Saving...' : 'All changes saved'}
-                        </span>
-                    </div>
+                {/* Right */}
+                <div className="flex items-center gap-3">
+                    <AnimatePresence mode="wait">
+                        {saveState !== 'idle' && (
+                            <motion.span
+                                initial={{ opacity: 0, x: 4 }}
+                                animate={{ opacity: 1, x: 0 }}
+                                exit={{ opacity: 0, x: 4 }}
+                                className={cn(
+                                    "text-[10px] font-mono tracking-tight",
+                                    saveState === 'saving' ? "text-accent-amber" : "text-accent-emerald"
+                                )}
+                            >
+                                {saveState === 'saving' ? 'Saving...' : '✓ Saved'}
+                            </motion.span>
+                        )}
+                    </AnimatePresence>
                     <button
                         onClick={handlePublish}
                         disabled={publishAgent.isPending}
                         className={cn(
-                            "px-4 py-1.5 rounded-lg text-xs font-bold transition-all shadow-lg active:scale-95 disabled:opacity-50",
+                            "px-4 py-1.5 rounded-lg text-xs font-semibold transition-all active:scale-95 disabled:opacity-50",
                             agent.status === 'published'
-                                ? "bg-emerald-600/10 text-emerald-400 border border-emerald-500/20"
-                                : "bg-indigo-600 hover:bg-indigo-500 text-white shadow-indigo-600/20 font-bold"
+                                ? "bg-accent-emerald/10 text-accent-emerald border border-accent-emerald/20"
+                                : "bg-accent-indigo hover:bg-accent-indigo/90 text-white shadow-md shadow-accent-indigo/20"
                         )}
                     >
-                        {publishAgent.isPending ? 'Publishing...' : agent.status === 'published' ? 'Published ✓' : 'Publish'}
+                        {publishAgent.isPending ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : agent.status === 'published' ? (
+                            <span className="flex items-center gap-1"><Check size={12} /> Published</span>
+                        ) : (
+                            <span className="flex items-center gap-1"><Rocket size={12} /> Deploy</span>
+                        )}
                     </button>
                 </div>
             </header>
 
+            {/* Content */}
             <div className="flex-1 flex overflow-hidden">
                 {mode === 'build' ? (
                     <>
-                        {/* Left Panel Tabs */}
-                        <aside className="w-[200px] border-r border-white/5 bg-[#0d0d1a] flex flex-col gap-1 p-2 shrink-0 overflow-y-auto custom-scrollbar">
-                            {tabs.map((tab) => (
-                                <button
-                                    key={tab.id}
-                                    onClick={() => setActiveTab(tab.id as Tab)}
-                                    className={cn(
-                                        "flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-medium transition-all text-left group",
-                                        activeTab === tab.id
-                                            ? "bg-indigo-600/15 text-indigo-300 border border-indigo-500/20 shadow-sm"
-                                            : "text-gray-500 hover:text-gray-300 hover:bg-white/5"
-                                    )}
-                                >
-                                    <tab.icon size={14} className={cn("shrink-0 transition-colors", activeTab === tab.id ? "text-indigo-400" : "text-gray-700 group-hover:text-gray-500")} />
-                                    {tab.label}
-                                </button>
-                            ))}
+                        {/* Tab sidebar */}
+                        <aside className="w-[180px] border-r border-border-primary bg-bg-sidebar flex flex-col gap-0.5 p-2 shrink-0 overflow-y-auto custom-scrollbar">
+                            <TooltipProvider delayDuration={0}>
+                                {tabs.map((tab) => (
+                                    <Tooltip key={tab.id}>
+                                        <TooltipTrigger asChild>
+                                            <button
+                                                onClick={() => setActiveTab(tab.id)}
+                                                className={cn(
+                                                    "flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-[13px] font-medium transition-all text-left group relative w-full",
+                                                    activeTab === tab.id
+                                                        ? "bg-accent-indigo/10 text-accent-indigo"
+                                                        : "text-text-muted hover:text-text-secondary hover:bg-white/[0.03]"
+                                                )}
+                                            >
+                                                {activeTab === tab.id && (
+                                                    <motion.div
+                                                        layoutId="builder-tab-active"
+                                                        className="absolute left-0 top-1/2 -translate-y-1/2 w-[2px] h-4 rounded-r-full bg-accent-indigo"
+                                                        transition={{ type: 'spring', stiffness: 350, damping: 30 }}
+                                                    />
+                                                )}
+                                                <tab.icon
+                                                    size={15}
+                                                    className={cn(
+                                                        "shrink-0",
+                                                        activeTab === tab.id ? "text-accent-indigo" : "text-text-disabled group-hover:text-text-muted"
+                                                    )}
+                                                />
+                                                {tab.label}
+                                            </button>
+                                        </TooltipTrigger>
+                                    </Tooltip>
+                                ))}
+                            </TooltipProvider>
                         </aside>
 
-                        <main className="flex-1 overflow-y-auto bg-[#080810] relative custom-scrollbar">
-                            <div className="max-w-5xl mx-auto p-12 lg:p-16">
+                        {/* Main editor area */}
+                        <main className="flex-1 overflow-y-auto bg-bg-primary custom-scrollbar">
+                            <div className="max-w-5xl mx-auto p-10 lg:p-14">
                                 <AnimatePresence mode="wait">
                                     <motion.div
                                         key={activeTab}
-                                        initial={{ opacity: 0, x: 5 }}
-                                        animate={{ opacity: 1, x: 0 }}
-                                        exit={{ opacity: 0, x: -5 }}
+                                        initial={{ opacity: 0, y: 6 }}
+                                        animate={{ opacity: 1, y: 0 }}
+                                        exit={{ opacity: 0, y: -6 }}
                                         transition={{ duration: 0.2 }}
                                     >
                                         {activeTab === 'prompt' && <PromptPanel agent={agent} />}
@@ -207,9 +258,13 @@ export default function AgentBuilderPage() {
                                         {activeTab === 'memory' && <MemoryPanel agent={agent} />}
                                         {activeTab === 'advanced' && (
                                             <div className="flex flex-col items-center justify-center py-24 text-center">
-                                                <Settings2 size={48} className="text-gray-800 mb-8" />
-                                                <h3 className="text-xl font-bold mb-2">Extended Fine-tuning</h3>
-                                                <p className="text-gray-500 max-w-sm font-medium">Model-specific parameters like temperature, top-p, and frequency penalties are automatically optimized.</p>
+                                                <div className="w-16 h-16 rounded-2xl bg-white/[0.03] border border-border-primary flex items-center justify-center mb-6">
+                                                    <Settings2 size={28} className="text-text-disabled" />
+                                                </div>
+                                                <h3 className="text-lg font-display font-bold text-text-primary mb-2">Advanced Settings</h3>
+                                                <p className="text-sm text-text-muted max-w-sm">
+                                                    Temperature, top-p, frequency penalties, and model-specific parameters are automatically optimized based on your agent&apos;s purpose.
+                                                </p>
                                             </div>
                                         )}
                                     </motion.div>
@@ -217,54 +272,63 @@ export default function AgentBuilderPage() {
                             </div>
                         </main>
 
-                        {/* Right Panel: Performance & API */}
+                        {/* Right context panel */}
                         <aside className={cn(
-                            "border-l border-white/5 bg-[#0d0d1a]/50 transition-all duration-300 relative overflow-hidden shrink-0 shadow-2xl",
-                            rightPanelOpen ? 'w-80' : 'w-0'
+                            "border-l border-border-primary bg-bg-sidebar transition-all duration-300 relative overflow-hidden shrink-0",
+                            rightPanelOpen ? 'w-[280px]' : 'w-0'
                         )}>
                             <button
                                 onClick={() => setRightPanelOpen(!rightPanelOpen)}
-                                className="absolute -left-3 top-10 w-6 h-6 rounded-full bg-[#12121f] border border-white/10 text-gray-500 flex items-center justify-center hover:text-white hover:bg-indigo-600 transition-all z-20 shadow-md active:scale-90"
+                                className="absolute -left-3 top-8 w-6 h-6 rounded-full bg-bg-elevated border border-border-primary text-text-disabled flex items-center justify-center hover:text-text-primary hover:bg-accent-indigo transition-all z-20 shadow-md active:scale-90"
                             >
-                                {rightPanelOpen ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
+                                {rightPanelOpen ? <ChevronRight size={12} /> : <ChevronLeft size={12} />}
                             </button>
 
                             {rightPanelOpen && (
-                                <div className="h-full overflow-y-auto custom-scrollbar p-8 space-y-12 animate-in fade-in slide-in-from-right-4 duration-300">
-                                    <section className="space-y-4">
-                                        <h4 className="text-[10px] font-bold uppercase tracking-[0.2em] text-gray-700">Performance</h4>
-                                        <div className="grid grid-cols-2 gap-3">
-                                            <div className="p-4 rounded-xl bg-white/5 border border-white/5 shadow-inner">
-                                                <p className="text-[9px] font-bold text-gray-600 uppercase mb-1">Runs</p>
-                                                <p className="text-xl font-mono font-bold text-white tracking-tighter">1.2k</p>
+                                <div className="h-full overflow-y-auto custom-scrollbar p-6 space-y-8 animate-in fade-in slide-in-from-right-4 duration-300">
+                                    {/* Performance */}
+                                    <section className="space-y-3">
+                                        <h4 className="label-xs text-text-disabled">Performance</h4>
+                                        <div className="grid grid-cols-2 gap-2">
+                                            <div className="p-3 rounded-lg bg-white/[0.02] border border-border-primary">
+                                                <p className="label-xs mb-1">Runs</p>
+                                                <p className="text-lg font-mono font-bold text-text-primary tracking-tight">1.2k</p>
                                             </div>
-                                            <div className="p-4 rounded-xl bg-white/5 border border-white/5 shadow-inner">
-                                                <p className="text-[9px] font-bold text-gray-600 uppercase mb-1">Success</p>
-                                                <p className="text-xl font-mono font-bold text-emerald-500 tracking-tighter">98%</p>
+                                            <div className="p-3 rounded-lg bg-white/[0.02] border border-border-primary">
+                                                <p className="label-xs mb-1">Success</p>
+                                                <p className="text-lg font-mono font-bold text-accent-emerald tracking-tight">98%</p>
                                             </div>
                                         </div>
                                     </section>
-                                    <section className="space-y-4">
-                                        <h4 className="text-[10px] font-bold uppercase tracking-[0.2em] text-gray-700">Active Triggers</h4>
+
+                                    {/* Triggers */}
+                                    <section className="space-y-3">
+                                        <h4 className="label-xs text-text-disabled">Active Triggers</h4>
                                         {agent.type === 'scheduled' ? (
-                                            <div className="p-4 bg-indigo-500/10 border border-indigo-500/20 rounded-2xl flex items-start gap-4 shadow-sm">
-                                                <Clock className="w-5 h-5 text-indigo-400 mt-1" />
+                                            <div className="p-3 bg-accent-indigo/5 border border-accent-indigo/10 rounded-xl flex items-start gap-3">
+                                                <Clock className="w-4 h-4 text-accent-indigo mt-0.5" />
                                                 <div>
-                                                    <p className="text-sm font-bold text-indigo-300">Run Schedule</p>
-                                                    <p className="text-[11px] text-indigo-400/70 mt-0.5 font-medium">Every 15m. Last run: 2m ago.</p>
+                                                    <p className="text-[12px] font-semibold text-accent-indigo">Schedule Active</p>
+                                                    <p className="text-[10px] text-accent-indigo/60 mt-0.5 font-medium">
+                                                        {agent.interval || 'Every 1 hour'}
+                                                    </p>
                                                 </div>
                                             </div>
                                         ) : (
-                                            <div className="flex flex-col items-center justify-center p-8 bg-white/5 border border-dashed border-white/10 rounded-2xl text-center shadow-inner">
-                                                <Zap size={24} className="text-gray-800 mb-2" />
-                                                <p className="text-[11px] text-gray-600 font-medium">No active triggers.</p>
+                                            <div className="flex flex-col items-center py-6 bg-white/[0.02] border border-dashed border-border-primary rounded-xl text-center">
+                                                <Zap size={18} className="text-text-disabled mb-2" />
+                                                <p className="text-[11px] text-text-disabled">No active triggers</p>
                                             </div>
                                         )}
                                     </section>
-                                    <section className="space-y-4">
-                                        <h4 className="text-[10px] font-bold uppercase tracking-[0.2em] text-gray-700">API Gateway</h4>
-                                        <div className="p-4 bg-[#080810] rounded-xl border border-white/5 shadow-inner">
-                                            <p className="text-[11px] font-mono text-gray-600 truncate">https://api.agentos.ai/v1/run/{agent.id}</p>
+
+                                    {/* API */}
+                                    <section className="space-y-3">
+                                        <h4 className="label-xs text-text-disabled">API Endpoint</h4>
+                                        <div className="p-3 bg-bg-primary rounded-lg border border-border-primary">
+                                            <p className="text-[10px] font-mono text-text-disabled truncate">
+                                                POST /api/run/{agent.id}
+                                            </p>
                                         </div>
                                     </section>
                                 </div>

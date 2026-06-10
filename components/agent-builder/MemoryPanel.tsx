@@ -2,149 +2,154 @@
 
 import React, { useState } from 'react'
 import {
-    Brain,
-    Settings2,
-    Power,
-    Info,
-    CheckCircle2,
-    AlertCircle,
-    Save,
-    Loader2
+    Brain, Info, Save, Loader2, Database, BarChart3, Trash2
 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Agent } from '@/types'
 import { useUpdateAgent } from '@/hooks/useAgents'
 import { toast } from 'sonner'
-import { Badge } from '@/components/ui/badge'
+import { cn } from '@/lib/utils'
 
 export function MemoryPanel({ agent }: { agent: Agent }) {
     const [windowSize, setWindowSize] = useState(agent.memory?.windowSize || 10)
     const [persistPerUser, setPersistPerUser] = useState(agent.memory?.persistPerUser || false)
+    const [vectorEnabled, setVectorEnabled] = useState(false)
     const [isSaving, setIsSaving] = useState(false)
     const updateAgent = useUpdateAgent(agent.id)
 
     const handleSave = async () => {
         setIsSaving(true)
         try {
-            await updateAgent.mutateAsync({
-                memory: { windowSize, persistPerUser }
-            })
+            await updateAgent.mutateAsync({ memory: { windowSize, persistPerUser } })
             toast.success('Memory settings updated')
-        } catch (e) {
-            toast.error('Failed to update memory')
-        } finally {
-            setIsSaving(false)
-        }
+        } catch { toast.error('Failed to update memory') }
+        finally { setIsSaving(false) }
     }
 
     return (
-        <div className="space-y-12 max-w-2xl px-4 sm:px-0">
-            <section className="space-y-8">
-                <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-xl bg-violet-600/20 border border-violet-500/20 flex items-center justify-center text-violet-400">
-                        <Brain size={24} />
-                    </div>
+        <div className="space-y-10 max-w-3xl">
+            {/* Header */}
+            <div className="flex items-center gap-4">
+                <div className="w-12 h-12 rounded-xl bg-violet-500/10 border border-violet-500/15 flex items-center justify-center">
+                    <Brain size={22} className="text-violet-400" />
+                </div>
+                <div>
+                    <h3 className="text-lg font-display font-bold text-text-primary">Memory</h3>
+                    <p className="text-sm text-text-muted">Control how your agent remembers past interactions.</p>
+                </div>
+            </div>
+
+            {/* Conversation Window */}
+            <section className="surface-card p-6 space-y-6">
+                <div className="flex items-center justify-between">
                     <div>
-                        <h3 className="text-xl font-bold">Memory & Context</h3>
-                        <p className="text-gray-400 text-sm">Control how your agent remembers past interactions.</p>
+                        <label className="text-sm font-semibold text-text-primary">Conversation Window</label>
+                        <p className="text-xs text-text-muted mt-0.5">Number of messages in the agent&apos;s active context.</p>
+                    </div>
+                    <input
+                        type="number"
+                        value={windowSize}
+                        onChange={(e) => setWindowSize(Math.min(100, Math.max(1, parseInt(e.target.value) || 1)))}
+                        className="w-16 h-10 bg-bg-elevated border border-border-primary rounded-lg text-center font-mono font-bold text-accent-indigo focus:outline-none focus:border-accent-indigo/40 transition-colors"
+                    />
+                </div>
+
+                <div>
+                    <input
+                        type="range"
+                        min="1" max="50" step="1"
+                        value={windowSize}
+                        onChange={(e) => setWindowSize(parseInt(e.target.value))}
+                        className="w-full h-1.5 rounded-lg appearance-none cursor-pointer accent-accent-indigo"
+                        style={{ background: `linear-gradient(to right, #6366F1 ${(windowSize - 1) / 49 * 100}%, #1E2028 0%)` }}
+                    />
+                    <div className="flex justify-between text-[9px] text-text-disabled font-medium mt-2 px-0.5">
+                        <span>1 msg</span>
+                        <span>25 msgs</span>
+                        <span>50 msgs</span>
                     </div>
                 </div>
 
-                <div className="p-8 bg-[#1a1a2e] border border-[#2a2a4a] rounded-2xl relative overflow-hidden group">
-                    {/* Background design */}
-                    <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/5 blur-[60px] rounded-full" />
-
-                    <div className="space-y-10 relative z-10">
-                        {/* Window Size */}
-                        <div className="space-y-6">
-                            <div className="flex items-center justify-between">
-                                <div className="space-y-1">
-                                    <label className="text-sm font-bold text-gray-200">Conversation window</label>
-                                    <p className="text-xs text-gray-500">Number of messages the agent considers as current context.</p>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <input
-                                        type="number"
-                                        value={windowSize}
-                                        onChange={(e) => setWindowSize(Math.min(100, Math.max(1, parseInt(e.target.value) || 1)))}
-                                        className="w-16 h-10 bg-[#0f0f1a] border border-[#2a2a4a] rounded-lg text-center font-mono font-bold text-indigo-400 focus:outline-none focus:border-indigo-500 transition-colors"
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="relative pt-6">
-                                <input
-                                    type="range"
-                                    min="5"
-                                    max="100"
-                                    step="5"
-                                    value={windowSize}
-                                    onChange={(e) => setWindowSize(parseInt(e.target.value))}
-                                    className="w-full h-1.5 bg-[#0f0f1a] rounded-lg appearance-none cursor-pointer accent-indigo-500"
-                                    style={{
-                                        background: `linear-gradient(to right, #6366f1 ${(windowSize - 5) / 95 * 100}%, #0f0f1a 0%)`
-                                    }}
-                                />
-                                <div className="flex justify-between text-[10px] text-gray-600 font-bold uppercase mt-2 px-1">
-                                    <span>5 Turns</span>
-                                    <span>50 Turns</span>
-                                    <span>100 Turns</span>
-                                </div>
-                            </div>
-
-                            <div className="p-4 bg-indigo-500/5 border border-indigo-500/10 rounded-xl flex items-center gap-3">
-                                <Info size={16} className="text-indigo-400" />
-                                <p className="text-[11px] text-indigo-400/80 leading-relaxed font-medium">Longer memory spans provide more context but may increase token usage and response latency.</p>
-                            </div>
-                        </div>
-
-                        <div className="h-px bg-[#2a2a4a]" />
-
-                        {/* Persistent Memory */}
-                        <div className="flex items-center justify-between p-2">
-                            <div className="space-y-1 max-w-[80%]">
-                                <div className="flex items-center gap-2">
-                                    <label className="text-sm font-bold text-gray-200">Persistent user memory</label>
-                                    {persistPerUser && (
-                                        <Badge className="bg-emerald-500/10 text-emerald-400 border-0 text-[9px] uppercase font-bold py-0 h-4">ENABLED</Badge>
-                                    )}
-                                </div>
-                                <p className="text-xs text-gray-500 leading-relaxed">Agent recalls previous conversations with the same user across different sessions and triggers.</p>
-                            </div>
-                            <Switch
-                                checked={persistPerUser}
-                                onCheckedChange={setPersistPerUser}
-                                className="data-[state=checked]:bg-indigo-500"
-                            />
-                        </div>
-                    </div>
+                {/* Visual */}
+                <div className="flex items-center gap-1 px-1">
+                    {Array.from({ length: Math.min(windowSize, 20) }).map((_, i) => (
+                        <div key={i} className="w-3 h-5 rounded-sm bg-accent-indigo/20 border border-accent-indigo/30" />
+                    ))}
+                    {windowSize > 20 && <span className="text-[10px] text-text-disabled ml-1">+{windowSize - 20} more</span>}
                 </div>
 
-                <div className="flex items-center justify-end">
-                    <Button
-                        className={`bg-indigo-600 hover:bg-indigo-700 font-bold px-8 h-12 rounded-xl shadow-xl shadow-indigo-600/10 gap-2 transition-all min-w-[200px] ${isSaving ? 'scale-95 opacity-80' : ''}`}
-                        onClick={handleSave}
-                        disabled={isSaving}
-                    >
-                        {isSaving ? <Loader2 className="animate-spin w-5 h-5" /> : <Save size={18} />}
-                        Update memory settings
-                    </Button>
+                <div className="p-3 bg-accent-indigo/5 border border-accent-indigo/10 rounded-lg flex items-center gap-3">
+                    <Info size={14} className="text-accent-indigo shrink-0" />
+                    <p className="text-[11px] text-accent-indigo/80 leading-relaxed">
+                        Larger windows = more context but higher token usage and latency.
+                    </p>
                 </div>
             </section>
 
-            <section className="p-8 border border-dashed border-[#2a2a4a] rounded-2xl bg-white/5 relative">
-                <div className="flex items-start gap-4">
-                    <div className="p-3 rounded-xl bg-violet-600/10 text-violet-400">
-                        <AlertCircle size={24} />
+            {/* Persistent Memory */}
+            <section className="surface-card p-6">
+                <div className="flex items-center justify-between">
+                    <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                            <label className="text-sm font-semibold text-text-primary">Persistent User Memory</label>
+                            {persistPerUser && (
+                                <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-accent-emerald/10 text-accent-emerald font-semibold uppercase">On</span>
+                            )}
+                        </div>
+                        <p className="text-xs text-text-muted max-w-sm">Agent recalls past conversations with the same user across sessions.</p>
                     </div>
-                    <div className="space-y-2">
-                        <h4 className="font-bold text-gray-200">Advanced Long-term Memory</h4>
-                        <p className="text-xs text-gray-500 leading-relaxed max-w-sm">We're building vector-based persistent storage to allow agents to remember facts indefinitely across all users and time. Stay tuned for Phase 3.</p>
-                        <Button variant="link" className="p-0 text-violet-400 text-xs h-auto font-bold uppercase tracking-widest">Read roadmap</Button>
-                    </div>
+                    <Switch checked={persistPerUser} onCheckedChange={setPersistPerUser} className="data-[state=checked]:bg-accent-indigo" />
                 </div>
             </section>
+
+            {/* Vector Memory */}
+            <section className="surface-card p-6 space-y-5">
+                <div className="flex items-center justify-between">
+                    <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                            <label className="text-sm font-semibold text-text-primary">Vector Memory (Long-term)</label>
+                            <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-violet-500/10 text-violet-400 font-semibold uppercase">Beta</span>
+                        </div>
+                        <p className="text-xs text-text-muted max-w-sm">Semantic search over conversation history using pgvector embeddings.</p>
+                    </div>
+                    <Switch checked={vectorEnabled} onCheckedChange={setVectorEnabled} className="data-[state=checked]:bg-violet-500" />
+                </div>
+
+                {vectorEnabled && (
+                    <div className="space-y-4 pt-2 border-t border-border-primary">
+                        <div className="grid grid-cols-3 gap-3">
+                            <div className="p-3 rounded-lg bg-white/[0.02] border border-border-primary text-center">
+                                <p className="label-xs mb-1">Documents</p>
+                                <p className="text-lg font-mono font-bold text-text-primary">0</p>
+                            </div>
+                            <div className="p-3 rounded-lg bg-white/[0.02] border border-border-primary text-center">
+                                <p className="label-xs mb-1">Queries</p>
+                                <p className="text-lg font-mono font-bold text-text-primary">0</p>
+                            </div>
+                            <div className="p-3 rounded-lg bg-white/[0.02] border border-border-primary text-center">
+                                <p className="label-xs mb-1">Threshold</p>
+                                <p className="text-lg font-mono font-bold text-text-primary">0.75</p>
+                            </div>
+                        </div>
+                        <button className="text-[11px] text-accent-red font-medium flex items-center gap-1.5 hover:text-accent-red/80 transition-colors">
+                            <Trash2 size={12} />
+                            Clear all memory
+                        </button>
+                    </div>
+                )}
+            </section>
+
+            {/* Save */}
+            <div className="flex justify-end">
+                <button
+                    onClick={handleSave}
+                    disabled={isSaving}
+                    className="flex items-center gap-2 bg-accent-indigo hover:bg-accent-indigo/90 text-white text-sm font-semibold px-6 py-2.5 rounded-lg transition-all shadow-lg shadow-accent-indigo/20 active:scale-95 disabled:opacity-50"
+                >
+                    {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save size={16} />}
+                    Save Changes
+                </button>
+            </div>
         </div>
     )
 }

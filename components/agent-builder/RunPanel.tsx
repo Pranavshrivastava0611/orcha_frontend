@@ -2,31 +2,15 @@
 
 import React, { useState, useRef, useEffect } from 'react'
 import {
-    Send,
-    Bot,
-    User,
-    Loader2,
-    Zap,
-    ShieldCheck,
-    Copy,
-    RefreshCcw,
-    Terminal,
-    Play,
-    PlayCircle,
-    AlertTriangle,
-    Rocket,
-    CheckCircle2,
-    Settings,
-    ChevronRight,
-    MonitorPlay,
-    ArrowDown
+    Send, Bot, User, Loader2, ShieldCheck, Copy, RefreshCcw,
+    Terminal, Play, PlayCircle, AlertTriangle, Rocket, CheckCircle2,
+    ChevronRight, ArrowUp, Key
 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { Agent } from '@/types'
 import { useRunAgent, usePublishAgent } from '@/hooks/useAgents'
 import { toast } from 'sonner'
 import { motion, AnimatePresence } from 'framer-motion'
+import { cn } from '@/lib/utils'
 
 interface Message {
     id: string
@@ -35,6 +19,7 @@ interface Message {
     timestamp: string
     toolName?: string
     status?: 'success' | 'failed' | 'running'
+    isCredentialRequest?: boolean
 }
 
 export function RunPanel({ agent }: { agent: Agent }) {
@@ -42,16 +27,12 @@ export function RunPanel({ agent }: { agent: Agent }) {
     const [input, setInput] = useState('')
     const [isTyping, setIsTyping] = useState(false)
     const scrollRef = useRef<HTMLDivElement>(null)
-
     const runAgent = useRunAgent(agent.id)
     const publishAgent = usePublishAgent(agent.id)
 
     useEffect(() => {
         if (scrollRef.current) {
-            scrollRef.current.scrollTo({
-                top: scrollRef.current.scrollHeight,
-                behavior: 'smooth'
-            })
+            scrollRef.current.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
         }
     }, [messages, isTyping])
 
@@ -72,25 +53,28 @@ export function RunPanel({ agent }: { agent: Agent }) {
         try {
             const response = await runAgent.mutateAsync(input)
 
-            // Simulate tool calls if any... (simplified)
             if (response.toolCalls) {
                 response.toolCalls.forEach((t: any) => {
                     setMessages(prev => [...prev, {
-                        id: `tool-${Date.now()}`,
+                        id: `tool-${Date.now()}-${Math.random()}`,
                         role: 'tool',
                         toolName: t.name,
-                        content: `Called tool ${t.name}`,
+                        content: JSON.stringify(t.args || {}, null, 2),
                         status: 'success',
                         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                     }])
                 })
             }
 
+            // Check if response contains credential request
+            const isCredReq = response.content?.includes('credential') || response.content?.includes('API key') || response.content?.includes('token')
+
             const agentMessage: Message = {
                 id: (Date.now() + 1).toString(),
                 role: 'agent',
-                content: response.content || response.message || "Failed to get response",
-                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                content: response.content || response.message || 'No response generated.',
+                timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                isCredentialRequest: isCredReq
             }
             setMessages(prev => [...prev, agentMessage])
         } catch (e: any) {
@@ -98,7 +82,7 @@ export function RunPanel({ agent }: { agent: Agent }) {
             setMessages(prev => [...prev, {
                 id: `err-${Date.now()}`,
                 role: 'system',
-                content: `Execution error: ${e.message || 'Check logs for details'}`,
+                content: e.message || 'Execution error. Check logs for details.',
                 timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
             }])
         } finally {
@@ -109,197 +93,224 @@ export function RunPanel({ agent }: { agent: Agent }) {
     const handlePublish = async () => {
         try {
             await publishAgent.mutateAsync()
-            toast.success('Agent published successfully')
-        } catch (e) {
+            toast.success('Agent published!')
+        } catch {
             toast.error('Failed to publish')
         }
     }
 
-    const getStatusBadge = (status: string) => {
-        switch (status) {
-            case 'published': return <Badge className="bg-emerald-500 text-white border-0 text-[9px] uppercase font-bold py-0.5 px-1.5 rounded tracking-widest border border-emerald-500/20">Active</Badge>
-            case 'paused': return <Badge className="bg-amber-500 text-white border-0 text-[10px] uppercase font-bold h-4">Paused</Badge>
-            case 'draft': return <Badge className="bg-gray-500 text-white border-0 text-[9px] uppercase font-bold py-0.5 px-1.5 rounded tracking-widest border border-gray-500/20">Draft</Badge>
-            default: return null
-        }
-    }
-
     return (
-        <div className="flex-1 flex flex-col h-full bg-[#0f0f1a] relative">
-            {/* Run Header */}
-            <header className="h-14 border-b border-[#2a2a4a] bg-[#1a1a2e]/20 flex items-center justify-between px-6 shrink-0">
-                <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-indigo-600/20 border border-indigo-500/20 flex items-center justify-center text-indigo-400">
-                        <Bot size={18} />
-                    </div>
-                    <div>
-                        <h3 className="text-sm font-bold flex items-center gap-2">
-                            {agent.name}
-                            {getStatusBadge(agent.status)}
-                        </h3>
-                        <p className="text-[10px] text-gray-500 tracking-wider uppercase font-bold">Simulator mode</p>
-                    </div>
-                </div>
-                <div className="flex items-center gap-2">
-                    <Button variant="ghost" size="icon" className="w-8 h-8 text-gray-500 hover:text-indigo-400" onClick={() => setMessages([])}>
-                        <RefreshCcw size={16} />
-                    </Button>
-                    <Button variant="ghost" size="icon" className="w-8 h-8 text-gray-500" onClick={() => toast.info('Monitoring settings...')}>
-                        <Settings size={16} />
-                    </Button>
-                </div>
-            </header>
-
-            {/* Messages Area */}
-            <div
-                ref={scrollRef}
-                className="flex-1 overflow-y-auto p-6 space-y-6 scroll-smooth"
-                style={{ scrollbarWidth: 'thin' }}
-            >
-                {messages.length === 0 && (
-                    <div className="h-full flex flex-col items-center justify-center text-center p-8 opacity-40">
-                        <div className="w-20 h-20 rounded-3xl bg-indigo-500/5 border border-indigo-500/10 flex items-center justify-center text-indigo-400 mb-6 border-dashed">
-                            <PlayCircle size={40} strokeWidth={1} />
+        <div className="flex-1 flex overflow-hidden">
+            {/* Chat area */}
+            <div className="flex-1 flex flex-col bg-bg-primary">
+                {/* Header */}
+                <header className="h-12 border-b border-border-primary bg-bg-sidebar flex items-center justify-between px-5 shrink-0">
+                    <div className="flex items-center gap-3">
+                        <div className="w-7 h-7 rounded-lg bg-accent-indigo/10 border border-accent-indigo/15 flex items-center justify-center">
+                            <Bot size={14} className="text-accent-indigo" />
                         </div>
-                        <h4 className="text-lg font-bold mb-2">Ready to run</h4>
-                        <p className="text-sm text-gray-500 max-w-xs leading-relaxed">
-                            Type a message to start a simulated execution of this agent.
-                        </p>
+                        <span className="text-sm font-semibold text-text-primary">{agent.name}</span>
+                        <span className="label-xs text-text-disabled">Simulator</span>
                     </div>
-                )}
-
-                <AnimatePresence>
-                    {messages.map((m) => (
-                        <motion.div
-                            key={m.id}
-                            initial={{ opacity: 0, scale: 0.95, y: 10 }}
-                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                            className={`flex flex-col ${m.role === 'user' ? 'items-end' :
-                                    m.role === 'tool' || m.role === 'system' ? 'items-center' : 'items-start'
-                                }`}
+                    <div className="flex items-center gap-1">
+                        <button
+                            onClick={() => setMessages([])}
+                            className="p-2 rounded-md text-text-disabled hover:text-text-muted hover:bg-white/[0.03] transition-colors"
                         >
-                            {m.role === 'tool' ? (
-                                <div className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-indigo-500/20 bg-indigo-500/5 text-[11px] font-bold text-indigo-400 my-2">
-                                    <ShieldCheck size={12} />
-                                    <span>Used {m.toolName}</span>
-                                    <ChevronRight size={10} className="text-indigo-600" />
-                                </div>
-                            ) : m.role === 'system' ? (
-                                <div className="flex items-center gap-2 px-4 py-2 rounded-lg bg-red-500/10 border border-red-500/20 text-[11px] text-red-400 my-4 font-bold uppercase tracking-widest">
-                                    <AlertTriangle size={14} />
-                                    {m.content}
-                                </div>
-                            ) : (
-                                <div className={`max-w-[85%] group`}>
-                                    <div className="flex items-center gap-2 mb-1 px-1">
-                                        <span className="text-[10px] text-gray-500 font-bold uppercase tracking-tighter">
-                                            {m.role === 'user' ? 'You' : agent.name}
-                                        </span>
-                                        <span className="text-[10px] text-gray-700 font-mono">{m.timestamp}</span>
+                            <RefreshCcw size={14} />
+                        </button>
+                    </div>
+                </header>
+
+                {/* Messages */}
+                <div ref={scrollRef} className="flex-1 overflow-y-auto p-6 space-y-4 custom-scrollbar">
+                    {messages.length === 0 && (
+                        <div className="h-full flex flex-col items-center justify-center text-center p-8">
+                            <div className="w-16 h-16 rounded-2xl bg-white/[0.03] border border-dashed border-border-primary flex items-center justify-center text-text-disabled mb-4">
+                                <PlayCircle size={32} strokeWidth={1} />
+                            </div>
+                            <h4 className="text-base font-display font-bold text-text-primary mb-1.5">Ready to run</h4>
+                            <p className="text-sm text-text-muted max-w-xs leading-relaxed">
+                                Type a message to start a simulated execution.
+                            </p>
+                        </div>
+                    )}
+
+                    <AnimatePresence>
+                        {messages.map((m) => (
+                            <motion.div
+                                key={m.id}
+                                initial={{ opacity: 0, y: 8 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ duration: 0.2 }}
+                                className={cn(
+                                    "flex flex-col",
+                                    m.role === 'user' ? 'items-end' :
+                                    m.role === 'tool' || m.role === 'system' ? 'items-center' : 'items-start'
+                                )}
+                            >
+                                {m.role === 'tool' ? (
+                                    <div className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-accent-indigo/15 bg-accent-indigo/5 text-[11px] font-semibold text-accent-indigo my-1">
+                                        <ShieldCheck size={12} />
+                                        <span>Called {m.toolName}</span>
+                                        <ChevronRight size={10} className="opacity-50" />
                                     </div>
-                                    <div className={`p-4 rounded-xl text-sm leading-relaxed ${m.role === 'user'
-                                            ? 'bg-indigo-600 text-white rounded-tr-none'
-                                            : 'bg-[#1a1a2e] border border-[#2a2a4a] text-gray-200 rounded-tl-none shadow-xl'
-                                        }`}>
+                                ) : m.role === 'system' ? (
+                                    <div className="flex items-center gap-2 px-4 py-2 rounded-lg bg-accent-red/10 border border-accent-red/15 text-[11px] text-accent-red my-2 font-semibold">
+                                        <AlertTriangle size={14} />
                                         {m.content}
                                     </div>
-                                    <div className={`flex items-center gap-4 mt-1 px-2 opacity-0 group-hover:opacity-100 transition-all ${m.role === 'user' ? 'justify-end' : ''}`}>
-                                        <button className="text-[10px] text-gray-600 hover:text-white flex items-center gap-1 transition-colors">
-                                            <Copy size={10} />
-                                            <span>Copy</span>
-                                        </button>
-                                        {m.role === 'agent' && (
-                                            <button className="text-[10px] text-gray-600 hover:text-indigo-400 flex items-center gap-1 transition-colors">
-                                                <RefreshCcw size={10} />
-                                                <span>Regenerate</span>
-                                            </button>
-                                        )}
+                                ) : m.isCredentialRequest ? (
+                                    <div className="max-w-[80%] p-4 rounded-xl border-2 border-accent-amber/30 bg-accent-amber/5 space-y-3">
+                                        <div className="flex items-center gap-2 text-accent-amber text-xs font-semibold">
+                                            <Key size={14} />
+                                            Credential Requested
+                                        </div>
+                                        <p className="text-sm text-text-primary leading-relaxed">{m.content}</p>
+                                        <input
+                                            type="password"
+                                            placeholder="Enter credential value..."
+                                            className="w-full h-9 px-3 rounded-lg bg-bg-elevated border border-accent-amber/20 text-sm text-text-primary placeholder:text-text-disabled focus:outline-none focus:border-accent-amber/40 transition-colors"
+                                        />
                                     </div>
-                                </div>
-                            )}
-                        </motion.div>
-                    ))}
-                </AnimatePresence>
+                                ) : (
+                                    <div className="max-w-[80%] group">
+                                        <div className="flex items-center gap-2 mb-1 px-1">
+                                            <span className="label-xs">
+                                                {m.role === 'user' ? 'You' : agent.name}
+                                            </span>
+                                            <span className="text-[10px] text-text-disabled font-mono">{m.timestamp}</span>
+                                        </div>
+                                        <div className={cn(
+                                            "p-4 rounded-xl text-sm leading-relaxed",
+                                            m.role === 'user'
+                                                ? 'bg-accent-indigo text-white rounded-tr-sm'
+                                                : 'bg-bg-surface border border-border-primary text-text-primary rounded-tl-sm'
+                                        )}>
+                                            {m.content}
+                                        </div>
+                                        <div className={cn(
+                                            "flex items-center gap-3 mt-1 px-1 opacity-0 group-hover:opacity-100 transition-all",
+                                            m.role === 'user' ? 'justify-end' : ''
+                                        )}>
+                                            <button
+                                                onClick={() => { navigator.clipboard.writeText(m.content); toast.success('Copied!') }}
+                                                className="text-[10px] text-text-disabled hover:text-text-muted flex items-center gap-1 transition-colors"
+                                            >
+                                                <Copy size={10} />
+                                                Copy
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+                            </motion.div>
+                        ))}
+                    </AnimatePresence>
 
-                {isTyping && (
-                    <motion.div
-                        initial={{ opacity: 0, y: 5 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className="flex flex-col items-start"
-                    >
-                        <div className="text-[10px] text-gray-500 font-bold uppercase tracking-tighter mb-1 px-1">{agent.name}</div>
-                        <div className="bg-[#1a1a2e] border border-[#2a2a4a] rounded-xl rounded-tl-none px-4 py-3 flex gap-1.5 items-center">
-                            <div className="w-1.5 h-1.5 bg-indigo-500 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                            <div className="w-1.5 h-1.5 bg-indigo-500 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                            <div className="w-1.5 h-1.5 bg-indigo-500 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
-                        </div>
-                    </motion.div>
-                )}
-            </div>
-
-            {/* Warning Banner for Drafts */}
-            {agent.status === 'draft' && (
-                <div className="bg-amber-500/10 border-y border-amber-500/20 px-6 py-3 flex items-center justify-between z-10">
-                    <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-lg bg-amber-500/10 flex items-center justify-center text-amber-400">
-                            <AlertTriangle size={18} />
-                        </div>
-                        <div>
-                            <p className="text-xs font-bold text-amber-200 uppercase tracking-widest">Agent not published</p>
-                            <p className="text-[10px] text-amber-400/80 leading-none mt-0.5 font-medium">Publishing enables live triggers and permanent run history.</p>
-                        </div>
-                    </div>
-                    <Button
-                        size="sm"
-                        className="bg-amber-600 hover:bg-amber-700 font-bold h-8 text-[11px] gap-2 rounded-lg text-white"
-                        onClick={handlePublish}
-                    >
-                        <Rocket size={14} />
-                        Publish agent
-                    </Button>
-                </div>
-            )}
-
-            {/* Run Input Area */}
-            <div className="p-6 bg-[#0f0f1a] shrink-0 border-t border-[#2a2a4a]/30">
-                <div className="max-w-4xl mx-auto relative group">
-                    <div className="absolute inset-0 bg-indigo-600/10 rounded-2xl blur-xl group-focus-within:bg-indigo-600/20 transition-all opacity-0 group-focus-within:opacity-100 pointer-events-none" />
-                    <div className="relative bg-[#1a1a2e] border border-[#2a2a4a] rounded-2xl p-4 shadow-2xl group-focus-within:border-indigo-500/40 transition-all">
-                        <textarea
-                            placeholder="Talk to your agent..."
-                            className="w-full bg-transparent border-none p-0 text-sm focus:ring-0 min-h-[60px] max-h-40 resize-none placeholder:text-gray-700 font-medium leading-relaxed"
-                            rows={1}
-                            value={input}
-                            onChange={(e) => setInput(e.target.value)}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Enter' && !e.shiftKey) {
-                                    e.preventDefault()
-                                    handleSend()
-                                }
-                            }}
-                        />
-                        <div className="flex items-center justify-between mt-4">
-                            <div className="flex items-center gap-4">
-                                <button className="text-gray-500 hover:text-white p-1 hover:bg-white/5 rounded-md transition-all">
-                                    <Terminal size={18} />
-                                </button>
-                                <button className="text-gray-500 hover:text-white p-1 hover:bg-white/5 rounded-md transition-all">
-                                    <MonitorPlay size={18} />
-                                </button>
-                                <span className="text-[9px] text-gray-700 font-bold uppercase tracking-widest ml-2">Press Enter to send</span>
+                    {isTyping && (
+                        <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col items-start">
+                            <span className="label-xs mb-1 px-1">{agent.name}</span>
+                            <div className="bg-bg-surface border border-border-primary rounded-xl rounded-tl-sm px-4 py-3 flex gap-1.5 items-center">
+                                <div className="w-1.5 h-1.5 bg-accent-indigo rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                                <div className="w-1.5 h-1.5 bg-accent-indigo rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                                <div className="w-1.5 h-1.5 bg-accent-indigo rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
                             </div>
-                            <Button
-                                size="icon"
-                                className="w-10 h-10 bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-lg shadow-indigo-600/20 disabled:scale-95 transition-all"
-                                onClick={handleSend}
-                                disabled={!input.trim() || isTyping}
-                            >
-                                {isTyping ? <Loader2 className="w-5 h-5 animate-spin" /> : <ArrowDown className="w-5 h-5 -rotate-90" />}
-                            </Button>
+                        </motion.div>
+                    )}
+                </div>
+
+                {/* Draft banner */}
+                {agent.status === 'draft' && (
+                    <div className="bg-accent-amber/5 border-y border-accent-amber/15 px-5 py-2.5 flex items-center justify-between">
+                        <div className="flex items-center gap-2.5">
+                            <AlertTriangle size={14} className="text-accent-amber" />
+                            <div>
+                                <p className="text-[11px] font-semibold text-accent-amber">Not published</p>
+                                <p className="text-[10px] text-accent-amber/60">Deploy to enable live triggers and history.</p>
+                            </div>
+                        </div>
+                        <button
+                            onClick={handlePublish}
+                            className="text-[11px] px-3 py-1.5 rounded-lg bg-accent-amber text-black font-semibold hover:bg-accent-amber/90 transition-all active:scale-95"
+                        >
+                            <Rocket size={12} className="inline mr-1" />
+                            Deploy
+                        </button>
+                    </div>
+                )}
+
+                {/* Input */}
+                <div className="p-4 border-t border-border-primary bg-bg-sidebar shrink-0">
+                    <div className="relative max-w-4xl mx-auto">
+                        <div className="bg-bg-elevated border border-border-primary rounded-xl p-3 focus-within:border-accent-indigo/30 transition-all">
+                            <textarea
+                                placeholder="Talk to your agent..."
+                                className="w-full bg-transparent border-none p-0 text-sm focus:ring-0 focus:outline-none min-h-[44px] max-h-32 resize-none placeholder:text-text-disabled leading-relaxed"
+                                rows={1}
+                                value={input}
+                                onChange={(e) => setInput(e.target.value)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && !e.shiftKey) {
+                                        e.preventDefault()
+                                        handleSend()
+                                    }
+                                }}
+                            />
+                            <div className="flex items-center justify-between mt-2">
+                                <span className="text-[9px] text-text-disabled font-medium">Enter to send · Shift+Enter for newline</span>
+                                <button
+                                    onClick={handleSend}
+                                    disabled={!input.trim() || isTyping}
+                                    className="w-9 h-9 bg-accent-indigo hover:bg-accent-indigo/90 rounded-lg flex items-center justify-center transition-all disabled:opacity-30 disabled:cursor-not-allowed shadow-md shadow-accent-indigo/20 active:scale-95"
+                                >
+                                    {isTyping ? (
+                                        <Loader2 className="w-4 h-4 animate-spin text-white" />
+                                    ) : (
+                                        <ArrowUp className="w-4 h-4 text-white" />
+                                    )}
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
+
+            {/* Right panel: Agent Reasoning */}
+            <aside className="w-[280px] border-l border-border-primary bg-bg-sidebar overflow-y-auto custom-scrollbar hidden xl:block">
+                <div className="p-5 space-y-6">
+                    <section>
+                        <h4 className="label-xs text-text-disabled mb-4">Agent State</h4>
+                        <div className="space-y-2">
+                            {['Thinking', 'Tool Call', 'Responding'].map((step, i) => (
+                                <div key={step} className="flex items-center gap-3 p-2.5 rounded-lg bg-white/[0.02]">
+                                    <div className={cn(
+                                        "w-2 h-2 rounded-full",
+                                        isTyping && i === 0 ? "bg-accent-indigo status-pulse" :
+                                        !isTyping && messages.length > 0 ? "bg-accent-emerald" : "bg-text-disabled"
+                                    )} />
+                                    <span className="text-xs text-text-muted">{step}</span>
+                                </div>
+                            ))}
+                        </div>
+                    </section>
+
+                    <section>
+                        <h4 className="label-xs text-text-disabled mb-3">Run History</h4>
+                        {messages.filter(m => m.role === 'agent').length > 0 ? (
+                            <div className="space-y-1.5">
+                                {messages.filter(m => m.role === 'agent').map((m, i) => (
+                                    <div key={m.id} className="p-2.5 rounded-lg bg-white/[0.02] flex items-center justify-between">
+                                        <span className="text-[11px] text-text-muted">Run #{i + 1}</span>
+                                        <span className="text-[10px] text-text-disabled font-mono">{m.timestamp}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        ) : (
+                            <p className="text-[11px] text-text-disabled text-center py-4">No runs yet</p>
+                        )}
+                    </section>
+                </div>
+            </aside>
         </div>
     )
 }

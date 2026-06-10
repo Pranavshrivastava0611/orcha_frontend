@@ -1,181 +1,242 @@
 'use client'
 
-import React, { useState, useEffect, useCallback } from 'react'
-import {
-    Sparkles,
-    ChevronDown,
-    FileText,
-    Zap,
-    Cpu,
-    Loader2,
-    CheckCircle2
-} from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Textarea } from '@/components/ui/textarea'
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuTrigger,
-    DropdownMenuItem,
-    DropdownMenuLabel,
-    DropdownMenuSeparator,
-    DropdownMenuSub,
-    DropdownMenuSubTrigger,
-    DropdownMenuSubContent,
-    DropdownMenuPortal
-} from '@/components/ui/dropdown-menu'
+import React, { useState, useCallback, useEffect } from 'react'
+import { Bot, Sparkles, ChevronDown, Loader2, Check, Save, Thermometer, Type, FileCode } from 'lucide-react'
 import { Agent } from '@/types'
 import { useUpdateAgent } from '@/hooks/useAgents'
+import { toast } from 'sonner'
 import debounce from 'lodash/debounce'
+import Editor from '@monaco-editor/react'
+import { cn } from '@/lib/utils'
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select'
 
 export function PromptPanel({ agent }: { agent: Agent }) {
     const [systemPrompt, setSystemPrompt] = useState(agent.systemPrompt || '')
-    const [isSaving, setIsSaving] = useState(false)
+    const [model, setModel] = useState(agent.model || 'gemini-3-flash-preview')
+    const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle')
     const updateAgent = useUpdateAgent(agent.id)
-
-    const debouncedUpdate = useCallback(
-        debounce(async (newPrompt: string) => {
-            setIsSaving(true)
-            try {
-                await updateAgent.mutateAsync({ systemPrompt: newPrompt })
-            } finally {
-                setIsSaving(false)
-            }
-        }, 1000),
-        [agent.id]
-    )
 
     useEffect(() => {
         setSystemPrompt(agent.systemPrompt || '')
-    }, [agent.systemPrompt])
+        setModel(agent.model || 'gemini-3-flash-preview')
+    }, [agent])
 
-    const handlePromptChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-        const val = e.target.value
-        setSystemPrompt(val)
-        debouncedUpdate(val)
+    const debouncedSave = useCallback(
+        debounce(async (prompt: string) => {
+            setSaveState('saving')
+            try {
+                await updateAgent.mutateAsync({ systemPrompt: prompt })
+                setSaveState('saved')
+                setTimeout(() => setSaveState('idle'), 2500)
+            } catch {
+                toast.error('Failed to save prompt')
+                setSaveState('idle')
+            }
+        }, 1500),
+        [agent.id]
+    )
+
+    const handlePromptChange = (value: string | undefined) => {
+        const v = value ?? ''
+        setSystemPrompt(v)
+        debouncedSave(v)
     }
 
-    const models = [
-        {
-            provider: 'Groq', models: [
-                { id: 'openai/gpt-oss-120b', name: 'GPT-OSS 120B', speed: 'Ultimate', quality: 'Maximum' },
-            ]
+    const handleModelChange = async (value: string) => {
+        setModel(value)
+        try {
+            await updateAgent.mutateAsync({ model: value })
+            toast.success('Model updated')
+        } catch {
+            toast.error('Failed to update model')
         }
+    }
+
+    const templates = [
+        { name: 'Researcher', prompt: 'You are an expert research assistant. Analyze topics deeply, cite sources, and provide comprehensive yet concise answers.' },
+        { name: 'Writer', prompt: 'You are a professional copywriter. Create engaging, clear, and compelling content tailored to the target audience.' },
+        { name: 'Coder', prompt: 'You are a senior software engineer. Write clean, efficient, well-documented code. Explain your reasoning.' },
     ]
 
+    const tokenEstimate = Math.ceil(systemPrompt.length / 4)
+
     return (
-        <div className="space-y-8 max-w-4xl">
-            <div className="flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-xl bg-indigo-600/20 border border-indigo-500/20 flex items-center justify-center">
-                        <BotAvatar agentId={agent.id} />
-                    </div>
-                    <div>
-                        <h2 className="text-xl font-bold">System prompt</h2>
-                        <p className="text-gray-400 text-sm">Define your agent's personality and instructions.</p>
-                    </div>
+        <div className="space-y-8">
+            {/* Header */}
+            <div className="flex items-center gap-4">
+                <div className="w-12 h-12 rounded-xl bg-accent-indigo/10 border border-accent-indigo/15 flex items-center justify-center">
+                    <FileCode size={22} className="text-accent-indigo" />
+                </div>
+                <div className="flex-1">
+                    <h3 className="text-lg font-display font-bold text-text-primary">System Prompt</h3>
+                    <p className="text-sm text-text-muted">Define your agent&apos;s behavior, personality, and capabilities.</p>
                 </div>
                 <div className="flex items-center gap-2">
-                    {isSaving && (
-                        <span className="text-[10px] text-gray-500 flex items-center gap-1">
-                            <Loader2 size={10} className="animate-spin" />
-                            Saving...
+                    {saveState === 'saving' && (
+                        <span className="text-[10px] text-accent-amber font-mono flex items-center gap-1">
+                            <Loader2 size={10} className="animate-spin" /> Saving...
                         </span>
                     )}
-                    {!isSaving && systemPrompt !== agent.systemPrompt && (
-                        <span className="text-[10px] text-gray-500 flex items-center gap-1">
-                            <CheckCircle2 size={10} className="text-emerald-500" />
-                            Saved
+                    {saveState === 'saved' && (
+                        <span className="text-[10px] text-accent-emerald font-mono flex items-center gap-1">
+                            <Check size={10} /> Saved
                         </span>
                     )}
                 </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-                {/* Model Selector - Disabled as only one model is available */}
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <Button variant="outline" className="bg-[#1a1a2e] border-[#2a2a4a] hover:bg-white/5 font-medium gap-2 px-4 shadow-xl cursor-default">
-                            <div className="w-2 h-2 rounded-full bg-indigo-500 shadow-[0_0_8px_rgba(99,102,241,0.5)]" />
-                            <span>GPT-OSS 120B</span>
-                            <ChevronDown size={14} className="text-gray-500" />
-                        </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent className="w-80 bg-[#1a1a2e] border-[#2a2a4a] text-white p-2" align="start">
-                        {models.map((group) => (
-                            <div key={group.provider}>
-                                <DropdownMenuLabel className="text-[10px] uppercase tracking-widest text-gray-500 px-3 py-2">
-                                    {group.provider}
-                                </DropdownMenuLabel>
-                                {group.models.map((m) => (
-                                    <DropdownMenuItem
-                                        key={m.id}
-                                        className="rounded-lg focus:bg-white/5 cursor-pointer px-3 py-2.5 flex items-center justify-between"
-                                    >
-                                        <div className="flex flex-col">
-                                            <span className="text-sm font-medium">{m.name}</span>
-                                            <span className="text-[10px] text-gray-500">{m.quality} • {m.speed}</span>
-                                        </div>
-                                        <div className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
-                                    </DropdownMenuItem>
-                                ))}
-                            </div>
+            {/* Split layout */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                {/* Editor (2/3) */}
+                <div className="lg:col-span-2 space-y-3">
+                    {/* Toolbar */}
+                    <div className="flex items-center gap-2">
+                        <button
+                            onClick={() => toast.info('AI prompt refinement coming soon')}
+                            className="text-[11px] px-3 py-1.5 rounded-lg bg-accent-indigo/10 text-accent-indigo hover:bg-accent-indigo/20 transition-all font-medium flex items-center gap-1.5"
+                        >
+                            <Sparkles size={12} />
+                            AI Improve
+                        </button>
+                        {templates.map(t => (
+                            <button
+                                key={t.name}
+                                onClick={() => handlePromptChange(t.prompt)}
+                                className="text-[11px] px-3 py-1.5 rounded-lg bg-white/[0.03] border border-border-primary text-text-muted hover:text-text-primary hover:border-accent-indigo/20 transition-all font-medium"
+                            >
+                                {t.name}
+                            </button>
                         ))}
-                    </DropdownMenuContent>
-                </DropdownMenu>
+                    </div>
 
-                <Button variant="outline" className="bg-transparent border-[#2a2a4a] hover:bg-white/5 gap-2 px-4 font-bold text-indigo-400">
-                    <Sparkles size={16} />
-                    Refine with AI
-                </Button>
+                    {/* Monaco */}
+                    <div className="border border-border-primary rounded-xl overflow-hidden shadow-xl">
+                        <Editor
+                            height="420px"
+                            defaultLanguage="markdown"
+                            value={systemPrompt}
+                            onChange={handlePromptChange}
+                            theme="vs-dark"
+                            options={{
+                                fontSize: 14,
+                                lineHeight: 22,
+                                minimap: { enabled: false },
+                                padding: { top: 20, bottom: 20 },
+                                scrollBeyondLastLine: false,
+                                lineNumbers: 'on',
+                                wordWrap: 'on',
+                                glyphMargin: false,
+                                folding: false,
+                                lineDecorationsWidth: 0,
+                                lineNumbersMinChars: 3,
+                                renderLineHighlight: 'none',
+                                scrollbar: { verticalScrollbarSize: 4, horizontalScrollbarSize: 4 },
+                                overviewRulerBorder: false,
+                                hideCursorInOverviewRuler: true,
+                            }}
+                        />
+                    </div>
 
-                <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <Button variant="outline" className="bg-transparent border-[#2a2a4a] hover:bg-white/5 gap-2 px-4">
-                            <FileText size={16} />
-                            Prompt templates
-                        </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent className="w-64 bg-[#1a1a2e] border-[#2a2a4a] text-white p-1">
-                        <DropdownMenuItem className="focus:bg-white/5 px-4 py-3 rounded-lg">Researcher template</DropdownMenuItem>
-                        <DropdownMenuItem className="focus:bg-white/5 px-4 py-3 rounded-lg">Writer template</DropdownMenuItem>
-                        <DropdownMenuItem className="focus:bg-white/5 px-4 py-3 rounded-lg">Coding assistant template</DropdownMenuItem>
-                    </DropdownMenuContent>
-                </DropdownMenu>
-            </div>
-
-            <div className="relative group">
-                <Textarea
-                    placeholder="Write instructions or '/' for tools and more..."
-                    className="min-h-[400px] bg-[#1a1a2e]/50 border-[#2a2a4a] focus:border-indigo-500/50 rounded-2xl p-8 text-lg font-medium leading-relaxed resize-none shadow-2xl transition-all"
-                    value={systemPrompt}
-                    onChange={handlePromptChange}
-                />
-                <div className="absolute bottom-6 right-6 flex items-center gap-4 text-[10px] font-mono font-bold tracking-widest text-gray-600 uppercase">
-                    <span>{Math.ceil(systemPrompt.length / 4)} TOKENS</span>
-                    <span>{systemPrompt.length} CHARS</span>
+                    {/* Footer stats */}
+                    <div className="flex items-center justify-between px-1">
+                        <div className="flex items-center gap-4">
+                            <span className="text-[10px] text-text-disabled font-mono">~{tokenEstimate} tokens</span>
+                            <span className="text-[10px] text-text-disabled font-mono">{systemPrompt.length} chars</span>
+                        </div>
+                        <span className="text-[10px] text-text-disabled">Ctrl+Enter to force save</span>
+                    </div>
                 </div>
-                <div className="mt-4 text-[11px] text-gray-600 font-medium flex justify-between px-2">
-                    <span>Ctrl + Enter to force save</span>
-                    <span className="text-gray-700 italic">"Instructions should be clear and concise."</span>
+
+                {/* Config panel (1/3) */}
+                <div className="space-y-6">
+                    {/* Model */}
+                    <div className="space-y-2">
+                        <label className="label-xs">Model</label>
+                        <Select value={model} onValueChange={handleModelChange}>
+                            <SelectTrigger className="h-11 bg-bg-elevated border-border-primary rounded-lg text-sm">
+                                <SelectValue placeholder="Select model" />
+                            </SelectTrigger>
+                            <SelectContent className="bg-bg-elevated border-border-primary text-text-primary">
+                                <SelectItem value="gemini-3-flash-preview">
+                                    <div className="flex items-center gap-2">
+                                        <span className="w-2 h-2 rounded-full bg-accent-emerald" />
+                                        Gemini 3 Flash
+                                        <span className="text-[9px] text-text-disabled ml-auto"> Fast</span>
+                                    </div>
+                                </SelectItem>
+                                <SelectItem value="gemini-3.1-pro-preview">
+                                    <div className="flex items-center gap-2">
+                                        <span className="w-2 h-2 rounded-full bg-accent-indigo" />
+                                        Gemini 3.1 Pro
+                                        <span className="text-[9px] text-text-disabled ml-auto">Quality</span>
+                                    </div>
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+
+                    {/* Temperature */}
+                    <div className="space-y-2">
+                        <label className="label-xs flex items-center gap-1">
+                            <Thermometer size={10} />
+                            Temperature
+                        </label>
+                        <div className="flex items-center gap-3">
+                            <input
+                                type="range"
+                                min="0"
+                                max="1"
+                                step="0.1"
+                                defaultValue="0.7"
+                                className="flex-1 h-1.5 rounded-lg appearance-none cursor-pointer accent-accent-indigo"
+                                style={{
+                                    background: 'linear-gradient(to right, #6366F1 70%, #1E2028 0%)'
+                                }}
+                            />
+                            <span className="text-xs font-mono text-text-secondary w-8 text-right">0.7</span>
+                        </div>
+                        <div className="flex justify-between text-[9px] text-text-disabled font-medium px-0.5">
+                            <span>Precise</span>
+                            <span>Creative</span>
+                        </div>
+                    </div>
+
+                    {/* Max tokens */}
+                    <div className="space-y-2">
+                        <label className="label-xs flex items-center gap-1">
+                            <Type size={10} />
+                            Max Output Tokens
+                        </label>
+                        <input
+                            type="number"
+                            defaultValue={8192}
+                            className="w-full h-10 px-3 rounded-lg bg-bg-elevated border border-border-primary text-sm font-mono text-text-primary focus:outline-none focus:border-accent-indigo/40 transition-colors"
+                        />
+                    </div>
+
+                    {/* AI Generate section */}
+                    <div className="pt-4 border-t border-border-primary space-y-3">
+                        <label className="label-xs">Generate from description</label>
+                        <textarea
+                            placeholder="Describe what this agent should do..."
+                            className="w-full h-20 px-3 py-2.5 rounded-lg bg-bg-elevated border border-border-primary text-sm text-text-primary placeholder:text-text-disabled focus:outline-none focus:border-accent-indigo/40 transition-colors resize-none leading-relaxed"
+                        />
+                        <button
+                            onClick={() => toast.info('AI generation coming soon')}
+                            className="w-full h-10 rounded-lg bg-accent-indigo/10 text-accent-indigo hover:bg-accent-indigo/20 text-sm font-medium transition-all flex items-center justify-center gap-2"
+                        >
+                            <Sparkles size={14} />
+                            Generate with Gemini
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
-    )
-}
-
-function BotAvatar({ agentId }: { agentId: string }) {
-    const hash = agentId.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0)
-    const colors = ['#6366f1', '#8b5cf6', '#06b6d4', '#10b981', '#f59e0b', '#ef4444']
-    const color = colors[hash % colors.length]
-
-    return (
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <rect x="2" y="6" width="20" height="14" rx="3" stroke={color} strokeWidth="2" />
-            <path d="M12 6V3" stroke={color} strokeWidth="2" strokeLinecap="round" />
-            <circle cx="8" cy="13" r="2" fill={color} />
-            <circle cx="16" cy="13" r="2" fill={color} />
-            <path d="M10 17H14" stroke={color} strokeWidth="2" strokeLinecap="round" />
-        </svg>
     )
 }
